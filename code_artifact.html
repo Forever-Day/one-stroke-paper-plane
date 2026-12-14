@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>一笔纸飞机 · 手账城市穿行</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    /* ==================== 全局重置与字体 ==================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #111317;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
+      color: #ECEEF2;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .serif-cn {
+      font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif CN", Georgia, serif;
+    }
+
+    /* ==================== 舞台容器 ==================== */
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .stage.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* ==================== STAGE 1: 暗黑 AI 工作台 ==================== */
+    #stage-terminal {
+      background: radial-gradient(circle at 50% 0%, #191D24 0%, #111317 65%);
+      display: flex;
+      flex-direction: column;
+      z-index: 30;
+    }
+
+    .term-topbar {
+      height: 60px;
+      padding: 0 28px;
+      border-bottom: 1px solid #242830;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(17, 19, 23, 0.85);
+      backdrop-filter: blur(12px);
+      z-index: 5;
+    }
+
+    .term-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #8E95A5;
+      letter-spacing: 0.04em;
+    }
+
+    .term-brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #F5A623;
+      box-shadow: 0 0 10px rgba(245, 166, 35, 0.7);
+    }
+
+    .term-controls {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    /* 版本下拉菜单 */
+    .version-dropdown {
+      position: relative;
+    }
+
+    .version-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      background: #181B22;
+      border: 1px solid #2A2F3A;
+      border-radius: 10px;
+      color: #F2F4F8;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .version-btn:hover {
+      border-color: rgba(245, 166, 35, 0.55);
+      background: #1E222B;
+    }
+
+    .version-badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 99px;
+      background: rgba(245, 166, 35, 0.16);
+      color: #F5A623;
+      font-weight: 600;
+    }
+
+    .version-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      width: 210px;
+      background: #181B22;
+      border: 1px solid #2A2F3A;
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 20;
+    }
+
+    .version-dropdown.open .version-menu {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .version-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #C7CDD8;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .version-option:hover {
+      background: #232732;
+      color: #FFF;
+    }
+
+    .version-option.selected {
+      background: rgba(245, 166, 35, 0.12);
+      color: #F5A623;
+      font-weight: 600;
+    }
+
+    /* 算力滑块 */
+    .compute-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 14px;
+      background: #161920;
+      border: 1px solid #242830;
+      border-radius: 12px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .compute-box.maxed {
+      border-color: rgba(245, 166, 35, 0.65);
+      box-shadow: 0 0 22px rgba(245, 166, 35, 0.22);
+    }
+
+    .compute-label {
+      font-size: 12px;
+      color: #8E95A5;
+      white-space: nowrap;
+    }
+
+    .slider-wrap {
+      position: relative;
+      width: 140px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+    }
+
+    #compute-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: #2A2F3A;
+      outline: none;
+      cursor: pointer;
+      position: relative;
+      z-index: 2;
+    }
+
+    #compute-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #E2E6EE;
+      border: 2px solid #111317;
+      box-shadow: 0 0 8px rgba(0,0,0,0.6);
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s, box-shadow 0.2s;
+    }
+
+    .compute-box.maxed #compute-slider::-webkit-slider-thumb {
+      background: #FFD27D;
+      box-shadow: 0 0 14px #F5A623, 0 0 24px rgba(245, 166, 35, 0.8);
+      transform: scale(1.12);
+    }
+
+    .compute-status {
+      font-size: 12px;
+      min-width: 72px;
+      text-align: right;
+      color: #8E95A5;
+      font-weight: 500;
+      transition: color 0.25s, text-shadow 0.25s;
+    }
+
+    .compute-box.maxed .compute-status {
+      color: #F5A623;
+      text-shadow: 0 0 10px rgba(245, 166, 35, 0.6);
+      font-weight: 600;
+    }
+
+    #skip-wait-badge {
+      font-size: 12px;
+      color: #6B7280;
+      padding: 4px 10px;
+      border-radius: 99px;
+      border: 1px solid #242830;
+      background: rgba(24, 27, 34, 0.8);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: all 0.4s ease;
+    }
+
+    #skip-wait-badge.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 对话区 */
+    .term-chat-wrap {
+      flex: 1;
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 42px 24px 110px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .term-chat-wrap::-webkit-scrollbar { display: none; }
+
+    .chat-row {
+      display: flex;
+      width: 100%;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: msgIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes msgIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .chat-row.user {
+      justify-content: flex-end;
+    }
+
+    .chat-row.ai {
+      justify-content: flex-start;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .bubble-user {
+      max-width: 78%;
+      padding: 13px 20px;
+      border-radius: 18px 18px 4px 18px;
+      background: #232834;
+      border: 1px solid #303747;
+      color: #F4F6FA;
+      font-size: 16px;
+      line-height: 1.6;
+      letter-spacing: 0.02em;
+    }
+
+    .bubble-ai {
+      max-width: 86%;
+      padding: 4px 2px;
+      color: #E8ECF2;
+      font-size: 17px;
+      line-height: 1.75;
+      letter-spacing: 0.02em;
+    }
+
+    .typing-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      background: #F5A623;
+      margin-left: 3px;
+      vertical-align: -0.14em;
+      animation: blink 0.75s infinite;
+    }
+
+    @keyframes blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+
+    /* 打开折纸卡片 */
+    .open-origami-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 22px;
+      margin-top: 4px;
+      background: linear-gradient(135deg, #1A1E27 0%, #151820 100%);
+      border: 1px solid rgba(245, 166, 35, 0.35);
+      border-radius: 14px;
+      color: #F6F7FA;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0;
+      transform: translateY(8px);
+      animation: msgIn 0.45s ease forwards;
+    }
+
+    .open-origami-card:hover {
+      border-color: #F5A623;
+      box-shadow: 0 0 28px rgba(245, 166, 35, 0.28), 0 12px 30px rgba(0, 0, 0, 0.45);
+      transform: translateY(-2px) scale(1.015);
+    }
+
+    .open-origami-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: rgba(245, 166, 35, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #F5A623;
+    }
+
+    /* 底部隐蔽交互条 */
+    .term-footer {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 48px);
+      max-width: 720px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: rgba(24, 27, 34, 0.9);
+      border: 1px solid #262B35;
+      border-radius: 16px;
+      backdrop-filter: blur(10px);
+    }
+
+    .term-prompt-hint {
+      font-size: 13px;
+      color: #7D8596;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .term-prompt-hint:hover {
+      color: #D2D7E2;
+    }
+
+    .term-footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .term-action-btn {
+      padding: 6px 13px;
+      border-radius: 9px;
+      border: 1px solid #2E3440;
+      background: #1C2029;
+      color: #C7CDD8;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .term-action-btn:hover {
+      border-color: rgba(245, 166, 35, 0.6);
+      color: #F5A623;
+    }
+
+    /* ==================== STAGE 2: 牛皮纸手账画板 ==================== */
+    #stage-sketch {
+      background: #DFC6A1;
+      z-index: 20;
+    }
+
+    #kraft-bg-canvas,
+    #blueprint-canvas,
+    #draw-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #kraft-bg-canvas { z-index: 1; }
+    #blueprint-canvas { z-index: 2; pointer-events: none; }
+    #draw-canvas { z-index: 3; cursor: crosshair; touch-action: none; }
+
+    /* 四角半透明和纸胶带 */
+    .washi-tape {
+      position: absolute;
+      width: 150px;
+      height: 36px;
+      z-index: 5;
+      pointer-events: none;
+      opacity: 0.72;
+      background:
+        repeating-linear-gradient(
+          45deg,
+          rgba(255, 248, 235, 0.45),
+          rgba(255, 248, 235, 0.45) 6px,
+          rgba(232, 206, 170, 0.35) 6px,
+          rgba(232, 206, 170, 0.35) 12px
+        );
+      box-shadow: 0 2px 6px rgba(74, 53, 37, 0.14);
+      border-left: 1px dashed rgba(120, 90, 60, 0.22);
+      border-right: 1px dashed rgba(120, 90, 60, 0.22);
+    }
+    .washi-tl { top: 18px; left: -34px; transform: rotate(-32deg); }
+    .washi-tr { top: 18px; right: -34px; transform: rotate(32deg); }
+    .washi-bl { bottom: 18px; left: -34px; transform: rotate(32deg); }
+    .washi-br { bottom: 18px; right: -34px; transform: rotate(-32deg); }
+
+    /* 手账 UI */
+    .sketch-header {
+      position: absolute;
+      top: 26px;
+      left: 36px;
+      right: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .sketch-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      color: #3B281B;
+      pointer-events: auto;
+    }
+
+    .sketch-title-main {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      position: relative;
+    }
+
+    .sketch-title-main::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 2px;
+      bottom: -3px;
+      height: 3px;
+      background: #C24936;
+      border-radius: 2px;
+      opacity: 0.85;
+    }
+
+    .sketch-title-sub {
+      font-size: 16px;
+      color: #6B4E37;
+      letter-spacing: 0.12em;
+    }
+
+    .sketch-tools {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .sketch-tool-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(74, 53, 37, 0.28);
+      background: rgba(247, 236, 218, 0.72);
+      color: #4A3525;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: all 0.18s ease;
+    }
+
+    .sketch-tool-btn:hover {
+      background: rgba(255, 247, 234, 0.94);
+      border-color: rgba(74, 53, 37, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .sketch-tool-btn:active {
+      transform: scale(0.94);
+      background: rgba(226, 200, 165, 0.9);
+    }
+
+    .sketch-hint {
+      position: absolute;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(74, 53, 37, 0.72);
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      z-index: 10;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    #launch-btn {
+      position: absolute;
+      bottom: 26px;
+      right: 36px;
+      z-index: 10;
+      padding: 12px 28px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #C97A2B 0%, #E09132 100%);
+      color: #FFFDF8;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(176, 94, 24, 0.34);
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #launch-btn:hover {
+      transform: translateY(-2px) scale(1.04);
+      box-shadow: 0 12px 32px rgba(224, 145, 50, 0.52), 0 0 18px rgba(245, 166, 35, 0.45);
+    }
+
+    #launch-btn:active {
+      transform: scale(0.96);
+    }
+
+    #launch-btn.disabled {
+      opacity: 0.45;
+      pointer-events: none;
+      box-shadow: none;
+    }
+
+    /* ==================== STAGE 3: 3D 日落纸艺世界 ==================== */
+    #stage-3d {
+      background: #282D46;
+      z-index: 10;
+    }
+
+    #three-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 左上角 2D 迷你手账进度地图 */
+    #minimap-hud {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      width: 196px;
+      height: 112px;
+      border-radius: 12px;
+      background: rgba(223, 198, 161, 0.86);
+      border: 1.5px solid rgba(74, 53, 37, 0.35);
+      box-shadow: 0 10px 28px rgba(20, 14, 10, 0.32);
+      backdrop-filter: blur(6px);
+      z-index: 15;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+      pointer-events: none;
+    }
+
+    #minimap-hud.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #minimap-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ==================== 录屏辅助浮窗 (按 H 彻底隐藏) ==================== */
+    #helper-pill {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(17, 19, 23, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      font-size: 11px;
+      color: #B4BAC6;
+      transition: opacity 0.25s ease;
+    }
+
+    #helper-pill.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .helper-tag {
+      color: #F5A623;
+      font-weight: 600;
+      margin-right: 4px;
+    }
+
+    .helper-btn {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #DCE1EA;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .helper-btn:hover {
+      background: rgba(245, 166, 35, 0.22);
+      border-color: rgba(245, 166, 35, 0.6);
+      color: #FFF;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== STAGE 1: 暗黑 AI 工作台 ==================== -->
+    <section id="stage-terminal" class="stage active">
+      <header class="term-topbar">
+        <div class="term-brand">
+          <span class="term-brand-dot"></span>
+          <span>界面模拟</span>
+        </div>
+
+        <div class="term-controls">
+          <div class="version-dropdown" id="version-dropdown">
+            <button class="version-btn" id="version-btn" type="button">
+              <span id="version-current">v3.1</span>
+              <span class="version-badge" id="version-badge" style="display:none;">NEW</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M6 9l6 6 6-6"/>
+              </svg>
+            </button>
+            <div class="version-menu">
+              <div class="version-option selected" data-ver="v3.1">
+                <span>v3.1</span>
+                <span style="font-size:11px;color:#6B7280;">经典版</span>
+              </div>
+              <div class="version-option" data-ver="v4.0 Horizon">
+                <span>v4.0 Horizon</span>
+                <span class="version-badge">空间增强</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="compute-box" id="compute-box">
+            <span class="compute-label">算力 / 渲染</span>
+            <div class="slider-wrap">
+              <input id="compute-slider" type="range" min="0" max="100" value="25" />
+            </div>
+            <span class="compute-status" id="compute-status">标准</span>
+          </div>
+        </div>
+
+        <div id="skip-wait-badge">已省略等待时间</div>
+      </header>
+
+      <main class="term-chat-wrap" id="chat-container"></main>
+
+      <footer class="term-footer">
+        <div class="term-prompt-hint" id="term-next-hint">按空格键 / 右方向键 逐步演绎对话…</div>
+        <div class="term-footer-actions">
+          <button class="term-action-btn" id="btn-auto-chat" type="button">自动演绎对话</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== STAGE 2: 牛皮纸手账画板 ==================== -->
+    <section id="stage-sketch" class="stage">
+      <canvas id="kraft-bg-canvas"></canvas>
+      <canvas id="blueprint-canvas"></canvas>
+      <canvas id="draw-canvas"></canvas>
+
+      <div class="washi-tape washi-tl"></div>
+      <div class="washi-tape washi-tr"></div>
+      <div class="washi-tape washi-bl"></div>
+      <div class="washi-tape washi-br"></div>
+
+      <div class="sketch-header">
+        <div class="sketch-title serif-cn">
+          <span class="sketch-title-main">一笔</span>
+          <span class="sketch-title-sub">纸飞机</span>
+        </div>
+        <div class="sketch-tools">
+          <button class="sketch-tool-btn" id="btn-undo" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+            </svg>
+            撤销
+          </button>
+          <button class="sketch-tool-btn" id="btn-clear" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>
+            </svg>
+            重画
+          </button>
+        </div>
+      </div>
+
+      <div class="sketch-hint serif-cn">从阳台划一道航线，松手后自动随风滑行</div>
+      <button id="launch-btn" class="disabled" type="button">放飞 →</button>
+    </section>
+
+    <!-- ==================== STAGE 3: 3D 日落纸艺世界 ==================== -->
+    <section id="stage-3d" class="stage">
+      <div id="three-container"></div>
+      <div id="minimap-hud">
+        <canvas id="minimap-canvas"></canvas>
+      </div>
+    </section>
+
+    <!-- ==================== 录屏辅助条 (H 键隐藏) ==================== -->
+    <div id="helper-pill">
+      <span class="helper-tag">录屏辅助 [H隐藏]</span>
+      <button class="helper-btn" id="help-to-sketch" type="button">跳至手账</button>
+      <button class="helper-btn" id="help-demo-path" type="button">一键示例双螺旋(D)</button>
+      <button class="helper-btn" id="help-toggle-audio" type="button">音效: 开</button>
+      <button class="helper-btn" id="help-reset" type="button">重置全程</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+       * 1. 全局配置与空间对齐常量 (2D 蓝图与 3D 场景 1:1 映射)
+       * ====================================================================== */
+      const WORLD_W = 64;
+      const WORLD_D = 36;
+
+      // 所有地标使用归一化 [0..1] 坐标，确保 2D 叠化到 3D 零偏移
+      const LANDMARKS = {
+        launch:     { u: 0.12, v: 0.78, label: '阳台起飞' },
+        bookshelf:  { u: 0.22, v: 0.22, label: '旧书架' },
+        chandelier: { u: 0.48, v: 0.18, label: '琉璃吊灯' },
+        tower:      { u: 0.52, v: 0.52, label: '复古钟楼' },
+        windowsill: { u: 0.89, v: 0.52, label: '落日窗台' },
+        curtain:    { u: 0.84, v: 0.52, label: '纱帘' }
+      };
+
+      function uvToWorld(u, v) {
+        return {
+          x: (u - 0.5) * WORLD_W,
+          z: (v - 0.5) * WORLD_D
+        };
+      }
+
+      /* ======================================================================
+       * 2. 纯代码 Web Audio API 程序化 ASMR 音效引擎 (零外部音频)
+       * ====================================================================== */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+          this.noiseBuffer = null;
+          this.penNode = null;
+          this.penGain = null;
+          this.windNode = null;
+          this.windGain = null;
+          this.windFilter = null;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+            this.createNoiseBuffer();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          return this.ctx;
+        }
+
+        createNoiseBuffer() {
+          const sampleRate = this.ctx.sampleRate;
+          const length = sampleRate * 2;
+          const buffer = this.ctx.createBuffer(1, length, sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          this.noiseBuffer = buffer;
+        }
+
+        // 清脆 UI 点击声
+        playClick(pitch = 680) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(pitch * 0.45, now + 0.045);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.055);
+        }
+
+        // 机械键盘 ASMR 敲击声
+        playKeystroke() {
+          const ctx = this.ensureContext();
+          if (!ctx || !this.noiseBuffer) return;
+          const now = ctx.currentTime;
+
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1800 + Math.random() * 900, now);
+          filter.Q.value = 2.4;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.11 + Math.random() * 0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(now, Math.random() * 1.2, 0.04);
+
+          // 轻微键帽回弹低频
+          const thock = ctx.createOscillator();
+          const tGain = ctx.createGain();
+          thock.type = 'sine';
+          thock.frequency.setValueAtTime(160 + Math.random() * 40, now);
+          thock.frequency.exponentialRampToValueAtTime(65, now + 0.025);
+          tGain.gain.setValueAtTime(0.08, now);
+          tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+          thock.connect(tGain);
+          tGain.connect(ctx.destination);
+          thock.start(now);
+          thock.stop(now + 0.03);
+        }
+
+        // 钢笔摩擦粗糙牛皮纸沙沙声
+        startPenScratch() {
+          const ctx = this.ensureContext();
+          if (!ctx || !this.noiseBuffer) return;
+          this.stopPenScratch();
+
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          src.loop = true;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 2600;
+          filter.Q.value = 1.6;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, ctx.currentTime);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+
+          this.penNode = src;
+          this.penGain = gain;
+          this.penFilter = filter;
+        }
+
+        updatePenScratch(speed) {
+          if (!this.penGain || !this.ctx) return;
+          const clamped = Math.min(1, speed / 26);
+          const now = this.ctx.currentTime;
+          this.penGain.gain.setTargetAtTime(0.015 + clamped * 0.095, now, 0.03);
+          this.penFilter.frequency.setTargetAtTime(2100 + clamped * 1400, now, 0.04);
+        }
+
+        stopPenScratch() {
+          if (this.penGain && this.ctx) {
+            this.penGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
+          }
+          if (this.penNode) {
+            const node = this.penNode;
+            setTimeout(() => { try { node.stop(); } catch (e) {} }, 60);
+            this.penNode = null;
+          }
+        }
+
+        // 撤销时的轻柔纸面擦除声
+        playPaperErase() {
+          const ctx = this.ensureContext();
+          if (!ctx || !this.noiseBuffer) return;
+          const now = ctx.currentTime;
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1400, now);
+          filter.frequency.linearRampToValueAtTime(900, now + 0.14);
+          filter.Q.value = 1.1;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(now, Math.random(), 0.18);
+        }
+
+        // 2D->3D 纸张折压咔嚓声
+        playPaperFoldSnap() {
+          const ctx = this.ensureContext();
+          if (!ctx || !this.noiseBuffer) return;
+          const now = ctx.currentTime;
+
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.setValueAtTime(1100, now);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.24, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(now, 0.2, 0.22);
+        }
+
+        // 3D 飞行时的晚风与纸翼微颤
+        startFlightWind() {
+          const ctx = this.ensureContext();
+          if (!ctx || !this.noiseBuffer) return;
+          this.stopFlightWind(true);
+
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          src.loop = true;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 340;
+          filter.Q.value = 0.9;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(0.06, ctx.currentTime + 1.2);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+
+          this.windNode = src;
+          this.windFilter = filter;
+          this.windGain = gain;
+        }
+
+        updateFlightWind(intensity) {
+          if (!this.windGain || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          this.windGain.gain.setTargetAtTime(0.035 + intensity * 0.13, now, 0.08);
+          this.windFilter.frequency.setTargetAtTime(280 + intensity * 720, now, 0.1);
+        }
+
+        stopFlightWind(hardCut = false) {
+          if (this.windGain && this.ctx) {
+            const now = this.ctx.currentTime;
+            if (hardCut) {
+              this.windGain.gain.cancelScheduledValues(now);
+              this.windGain.gain.setValueAtTime(0.0001, now);
+            } else {
+              this.windGain.gain.setTargetAtTime(0.0001, now, 0.05);
+            }
+          }
+          if (this.windNode) {
+            const node = this.windNode;
+            setTimeout(() => { try { node.stop(); } catch (e) {} }, hardCut ? 15 : 120);
+            this.windNode = null;
+          }
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      /* ======================================================================
+       * 3. STAGE 1: 暗黑 AI 工作台逻辑
+       * ====================================================================== */
+      const stageTerminal = document.getElementById('stage-terminal');
+      const stageSketch = document.getElementById('stage-sketch');
+      const stage3D = document.getElementById('stage-3d');
+
+      const versionDropdown = document.getElementById('version-dropdown');
+      const versionBtn = document.getElementById('version-btn');
+      const versionCurrent = document.getElementById('version-current');
+      const versionBadge = document.getElementById('version-badge');
+      const computeSlider = document.getElementById('compute-slider');
+      const computeBox = document.getElementById('compute-box');
+      const computeStatus = document.getElementById('compute-status');
+      const skipWaitBadge = document.getElementById('skip-wait-badge');
+      const chatContainer = document.getElementById('chat-container');
+      const termNextHint = document.getElementById('term-next-hint');
+      const btnAutoChat = document.getElementById('btn-auto-chat');
+
+      const SCRIPT_TURNS = [
+        { role: 'user', lines: ['都说你这次空间感开了窍，露两手？'] },
+        { role: 'ai',   lines: ['你出题，还是我带你飞一趟？'] },
+        { role: 'user', lines: ['少卖关子，直接上最绝的。'] },
+        {
+          role: 'ai',
+          showSkipBadge: true,
+          lines: [
+            '你在纸上随手划道风，我给你折座日落之城。',
+            '机翼后头的风口，给你留着。'
+          ],
+          showCard: true
+        }
+      ];
+
+      let currentTurnIdx = 0;
+      let isTyping = false;
+      let autoPlayTimer = null;
+      let currentStage = 'terminal';
+
+      // 版本切换
+      versionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.playClick(740);
+        versionDropdown.classList.toggle('open');
+      });
+
+      document.querySelectorAll('.version-option').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          sound.playClick(880);
+          document.querySelectorAll('.version-option').forEach(o => o.classList.remove('selected'));
+          opt.classList.add('selected');
+          const ver = opt.dataset.ver;
+          versionCurrent.textContent = ver;
+          versionBadge.style.display = ver.includes('4.0') ? 'inline-block' : 'none';
+          versionDropdown.classList.remove('open');
+        });
+      });
+
+      document.addEventListener('click', () => {
+        versionDropdown.classList.remove('open');
+      });
+
+      // 算力滑块
+      function updateSliderVisual() {
+        const val = Number(computeSlider.value);
+        if (val >= 95) {
+          computeBox.classList.add('maxed');
+          computeStatus.textContent = 'Max / 满载';
+          computeSlider.style.background = `linear-gradient(90deg, #C97A2B 0%, #F5A623 55%, #FFE09E 100%)`;
+        } else if (val >= 55) {
+          computeBox.classList.remove('maxed');
+          computeStatus.textContent = '增强';
+          computeSlider.style.background = `linear-gradient(90deg, #8B6933 0%, #D4922A ${val}%, #2A2F3A ${val}%)`;
+        } else {
+          computeBox.classList.remove('maxed');
+          computeStatus.textContent = '标准';
+          computeSlider.style.background = `linear-gradient(90deg, #525866 0%, #6A7182 ${val}%, #2A2F3A ${val}%)`;
+        }
+      }
+
+      let lastSliderTick = 25;
+      computeSlider.addEventListener('input', () => {
+        const val = Number(computeSlider.value);
+        if (Math.abs(val - lastSliderTick) >= 12) {
+          sound.playClick(520 + val * 4.5);
+          lastSliderTick = val;
+        }
+        updateSliderVisual();
+      });
+      updateSliderVisual();
+
+      // 逐字打字机渲染
+      function playNextTurn(onComplete) {
+        if (isTyping || currentTurnIdx >= SCRIPT_TURNS.length) return;
+        isTyping = true;
+        const turn = SCRIPT_TURNS[currentTurnIdx];
+        currentTurnIdx++;
+
+        if (turn.showSkipBadge) {
+          skipWaitBadge.classList.add('visible');
+        }
+
+        const row = document.createElement('div');
+        row.className = `chat-row ${turn.role}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = turn.role === 'user' ? 'bubble-user' : 'bubble-ai';
+        row.appendChild(bubble);
+        chatContainer.appendChild(row);
+
+        const fullText = turn.lines.join('\n');
+        let charIdx = 0;
+
+        const cursor = document.createElement('span');
+        cursor.className = 'typing-cursor';
+
+        function stepChar() {
+          if (charIdx <= fullText.length) {
+            const slice = fullText.slice(0, charIdx).replace(/\n/g, '<br/>');
+            bubble.innerHTML = slice;
+            bubble.appendChild(cursor);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            if (charIdx > 0 && charIdx < fullText.length) {
+              sound.playKeystroke();
+            }
+            charIdx++;
+            const delay = turn.role === 'user' ? (42 + Math.random() * 28) : (34 + Math.random() * 22);
+            setTimeout(stepChar, delay);
+          } else {
+            cursor.remove();
+            if (turn.showCard) {
+              const card = document.createElement('button');
+              card.type = 'button';
+              card.className = 'open-origami-card';
+              card.innerHTML = `
+                <span class="open-origami-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+                  </svg>
+                </span>
+                <span>打开折纸.html ↗</span>
+              `;
+              card.addEventListener('click', () => {
+                sound.playClick(920);
+                switchStage('sketch');
+              });
+              row.appendChild(card);
+              termNextHint.textContent = '点击上方卡片进入牛皮纸手账';
+            }
+            isTyping = false;
+            if (onComplete) onComplete();
+          }
+        }
+        stepChar();
+      }
+
+      termNextHint.addEventListener('click', () => playNextTurn());
+
+      btnAutoChat.addEventListener('click', () => {
+        sound.playClick(760);
+        if (autoPlayTimer) clearTimeout(autoPlayTimer);
+        function runAuto() {
+          if (currentTurnIdx >= SCRIPT_TURNS.length) return;
+          playNextTurn(() => {
+            if (currentTurnIdx < SCRIPT_TURNS.length) {
+              autoPlayTimer = setTimeout(runAuto, 550);
+            }
+          });
+        }
+        runAuto();
+      });
+
+      /* ======================================================================
+       * 4. STAGE 2: 牛皮纸手账画板与多笔撤销栈
+       * ====================================================================== */
+      const kraftBgCanvas = document.getElementById('kraft-bg-canvas');
+      const blueprintCanvas = document.getElementById('blueprint-canvas');
+      const drawCanvas = document.getElementById('draw-canvas');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnClear = document.getElementById('btn-clear');
+      const launchBtn = document.getElementById('launch-btn');
+
+      // strokes[] 保存每一笔点阵，每一点存归一化 { u, v, w }
+      let strokes = [];
+      let activeStroke = null;
+      let isDrawing = false;
+      let lastPointer = null;
+
+      function resizeSketchCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        [kraftBgCanvas, blueprintCanvas, drawCanvas].forEach((cvs) => {
+          cvs.width = Math.floor(w * dpr);
+          cvs.height = Math.floor(h * dpr);
+          const ctx = cvs.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+
+        renderKraftBackground(w, h);
+        renderBlueprintOverlay(w, h);
+        redrawStrokes();
+      }
+
+      // 程序化生成复古牛皮纸纤维纹理与暗角
+      function renderKraftBackground(w, h) {
+        const ctx = kraftBgCanvas.getContext('2d');
+        ctx.fillStyle = '#DFC6A1';
+        ctx.fillRect(0, 0, w, h);
+
+        // 细微纸张纤维颗粒
+        for (let i = 0; i < 4200; i++) {
+          const x = Math.random() * w;
+          const y = Math.random() * h;
+          const len = 1 + Math.random() * 5;
+          const ang = Math.random() * Math.PI * 2;
+          ctx.strokeStyle = Math.random() > 0.5
+            ? 'rgba(138, 98, 56, 0.08)'
+            : 'rgba(255, 245, 225, 0.12)';
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+          ctx.stroke();
+        }
+
+        // 极淡手账点阵参考网格
+        ctx.fillStyle = 'rgba(74, 53, 37, 0.09)';
+        const step = 32;
+        for (let x = step; x < w; x += step) {
+          for (let y = step; y < h; y += step) {
+            ctx.fillRect(x, y, 1.3, 1.3);
+          }
+        }
+
+        // 柔和暖棕暗角
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+        vig.addColorStop(0, 'rgba(255, 244, 226, 0.06)');
+        vig.addColorStop(1, 'rgba(92, 62, 34, 0.24)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 深棕钢笔线描建筑蓝图（与 3D 场景地标 1:1 对齐）
+      function renderBlueprintOverlay(w, h) {
+        const ctx = blueprintCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        const ink = 'rgba(74, 53, 37, 0.58)';
+        const faintInk = 'rgba(74, 53, 37, 0.24)';
+        ctx.strokeStyle = ink;
+        ctx.fillStyle = ink;
+        ctx.lineWidth = 1.35;
+        ctx.font = '13px "Songti SC", "STSong", serif';
+        ctx.textAlign = 'center';
+
+        // 1. 左下角：阳台起飞
+        const lp = { x: LANDMARKS.launch.u * w, y: LANDMARKS.launch.v * h };
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(lp.x - 36, lp.y - 22, 72, 44);
+        ctx.setLineDash([]);
+        // 小纸飞机图标
+        ctx.beginPath();
+        ctx.moveTo(lp.x - 14, lp.y + 6);
+        ctx.lineTo(lp.x + 16, lp.y - 6);
+        ctx.lineTo(lp.x - 4, lp.y + 10);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillText('阳台起飞', lp.x, lp.y + 38);
+        ctx.restore();
+
+        // 2. 左上方：旧书架
+        const bs = { x: LANDMARKS.bookshelf.u * w, y: LANDMARKS.bookshelf.v * h };
+        ctx.save();
+        ctx.strokeRect(bs.x - 56, bs.y - 24, 112, 48);
+        for (let bx = bs.x - 46; bx <= bs.x + 46; bx += 11) {
+          ctx.beginPath();
+          ctx.moveTo(bx, bs.y - 22);
+          ctx.lineTo(bx, bs.y + 22);
+          ctx.strokeStyle = faintInk;
+          ctx.stroke();
+        }
+        ctx.fillStyle = ink;
+        ctx.fillText('旧书架', bs.x, bs.y + 42);
+        ctx.restore();
+
+        // 3. 中上方：琉璃吊灯
+        const ch = { x: LANDMARKS.chandelier.u * w, y: LANDMARKS.chandelier.v * h };
+        ctx.save();
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.arc(ch.x, ch.y, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(ch.x, ch.y, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let a = 0; a < 8; a++) {
+          const rad = (a * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(ch.x + Math.cos(rad) * 16, ch.y + Math.sin(rad) * 16);
+          ctx.lineTo(ch.x + Math.cos(rad) * 34, ch.y + Math.sin(rad) * 34);
+          ctx.strokeStyle = faintInk;
+          ctx.stroke();
+        }
+        ctx.fillStyle = ink;
+        ctx.fillText('琉璃吊灯', ch.x, ch.y + 52);
+        ctx.restore();
+
+        // 4. 正中央：复古钟楼 + 淡螺旋参考圈
+        const tw = { x: LANDMARKS.tower.u * w, y: LANDMARKS.tower.v * h };
+        ctx.save();
+        // 同心螺旋引导虚线
+        ctx.strokeStyle = faintInk;
+        ctx.setLineDash([5, 6]);
+        [62, 92].forEach((r) => {
+          ctx.beginPath();
+          ctx.arc(tw.x, tw.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        // 钟楼俯视塔身与尖顶十字
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(tw.x - 24, tw.y - 24, 48, 48);
+        ctx.strokeRect(tw.x - 14, tw.y - 14, 28, 28);
+        ctx.beginPath();
+        ctx.moveTo(tw.x - 24, tw.y - 24);
+        ctx.lineTo(tw.x + 24, tw.y + 24);
+        ctx.moveTo(tw.x + 24, tw.y - 24);
+        ctx.lineTo(tw.x - 24, tw.y + 24);
+        ctx.stroke();
+        ctx.fillText('复古钟楼', tw.x, tw.y + 44);
+        ctx.restore();
+
+        // 5. 右侧边缘：纱帘与落日窗台
+        const ct = { x: LANDMARKS.curtain.u * w, y: LANDMARKS.curtain.v * h };
+        const ws = { x: LANDMARKS.windowsill.u * w, y: LANDMARKS.windowsill.v * h };
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.setLineDash([5, 4]);
+        // 波浪形纱帘线
+        ctx.beginPath();
+        for (let y = h * 0.16; y <= h * 0.84; y += 8) {
+          const wx = ct.x + Math.sin(y * 0.06) * 7;
+          if (y === h * 0.16) ctx.moveTo(wx, y);
+          else ctx.lineTo(wx, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 窗台矩形
+        ctx.strokeRect(ws.x - 12, h * 0.22, 24, h * 0.56);
+        ctx.fillText('纱帘', ct.x - 22, h * 0.2);
+        ctx.fillText('落日窗台', ws.x, h * 0.83);
+        ctx.restore();
+      }
+
+      // 重绘所有砖红色钢笔墨水笔迹
+      function redrawStrokes() {
+        const ctx = drawCanvas.getContext('2d');
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        const all = activeStroke ? [...strokes, activeStroke] : strokes;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        all.forEach((stroke) => {
+          if (stroke.length < 2) return;
+          for (let i = 1; i < stroke.length; i++) {
+            const p0 = stroke[i - 1];
+            const p1 = stroke[i];
+            ctx.beginPath();
+            ctx.strokeStyle = '#C24936';
+            ctx.lineWidth = p1.w || 3.8;
+            ctx.moveTo(p0.u * w, p0.v * h);
+            ctx.lineTo(p1.u * w, p1.v * h);
+            ctx.stroke();
+          }
+        });
+
+        // 起点和终点小墨点
+        if (all.length > 0 && all[0].length > 0) {
+          const first = all[0][0];
+          ctx.fillStyle = '#C24936';
+          ctx.beginPath();
+          ctx.arc(first.u * w, first.v * h, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        launchBtn.classList.toggle('disabled', strokes.length === 0);
+      }
+
+      function getPointerUV(e) {
+        const rect = drawCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top,
+          u: (clientX - rect.left) / rect.width,
+          v: (clientY - rect.top) / rect.height
+        };
+      }
+
+      function handleDrawStart(e) {
+        if (currentStage !== 'sketch') return;
+        e.preventDefault();
+        isDrawing = true;
+        const pt = getPointerUV(e);
+        lastPointer = pt;
+        activeStroke = [{ u: pt.u, v: pt.v, w: 4.2 }];
+        sound.startPenScratch();
+        redrawStrokes();
+      }
+
+      function handleDrawMove(e) {
+        if (!isDrawing || !activeStroke) return;
+        e.preventDefault();
+        const pt = getPointerUV(e);
+        const dx = pt.x - lastPointer.x;
+        const dy = pt.y - lastPointer.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 3) return;
+
+        // 速度越快笔触略微变细，模拟钢笔出墨
+        const width = Math.max(2.6, Math.min(4.8, 4.7 - dist * 0.06));
+        activeStroke.push({ u: pt.u, v: pt.v, w: width });
+        sound.updatePenScratch(dist);
+        lastPointer = pt;
+        redrawStrokes();
+      }
+
+      function handleDrawEnd() {
+        if (!isDrawing) return;
+        isDrawing = false;
+        sound.stopPenScratch();
+        if (activeStroke && activeStroke.length >= 2) {
+          strokes.push(activeStroke);
+        }
+        activeStroke = null;
+        redrawStrokes();
+      }
+
+      drawCanvas.addEventListener('mousedown', handleDrawStart);
+      window.addEventListener('mousemove', handleDrawMove);
+      window.addEventListener('mouseup', handleDrawEnd);
+      drawCanvas.addEventListener('touchstart', handleDrawStart, { passive: false });
+      window.addEventListener('touchmove', handleDrawMove, { passive: false });
+      window.addEventListener('touchend', handleDrawEnd);
+
+      btnUndo.addEventListener('click', () => {
+        if (strokes.length === 0) return;
+        sound.playClick(620);
+        sound.playPaperErase();
+        strokes.pop();
+        redrawStrokes();
+      });
+
+      btnClear.addEventListener('click', () => {
+        if (strokes.length === 0) return;
+        sound.playClick(540);
+        sound.playPaperErase();
+        strokes = [];
+        redrawStrokes();
+      });
+
+      // 快捷键 D: 一键生成 3 笔电影级双螺旋路线（方便测试与录屏，且支持连点两次撤销）
+      function generateDemoDoubleSpiral() {
+        const s1 = [];
+        // Stroke 1: 从阳台起飞 -> 掠过旧书架与琉璃吊灯 -> 切入钟楼外圈入口
+        const pts1 = [
+          [0.12, 0.78], [0.15, 0.56], [0.22, 0.34], [0.35, 0.24], [0.48, 0.28], [0.58, 0.38]
+        ];
+        for (let i = 0; i < pts1.length - 1; i++) {
+          const [u0, v0] = pts1[i];
+          const [u1, v1] = pts1[i + 1];
+          for (let t = 0; t < 1; t += 0.12) {
+            s1.push({ u: u0 + (u1 - u0) * t, v: v0 + (v1 - v0) * t, w: 3.8 });
+          }
+        }
+        s1.push({ u: 0.58, v: 0.38, w: 3.8 });
+
+        // Stroke 2: 绕复古钟楼第 1 圈螺旋
+        const s2 = [];
+        const cx = LANDMARKS.tower.u;
+        const cy = LANDMARKS.tower.v;
+        const rx1 = 0.085, ry1 = 0.15;
+        for (let i = 0; i <= 42; i++) {
+          const ang = -Math.PI * 0.35 + (i / 42) * Math.PI * 2;
+          s2.push({
+            u: cx + Math.cos(ang) * rx1,
+            v: cy + Math.sin(ang) * ry1,
+            w: 3.6
+          });
+        }
+
+        // Stroke 3: 绕复古钟楼第 2 圈螺旋 + 冲向纱帘与落日窗台
+        const s3 = [];
+        const rx2 = 0.068, ry2 = 0.12;
+        for (let i = 0; i <= 40; i++) {
+          const ang = -Math.PI * 0.35 + (i / 40) * Math.PI * 2;
+          s3.push({
+            u: cx + Math.cos(ang) * rx2,
+            v: cy + Math.sin(ang) * ry2,
+            w: 3.5
+          });
+        }
+        const tail = [[0.62, 0.42], [0.74, 0.48], [0.84, 0.52], [0.89, 0.52]];
+        for (let i = 0; i < tail.length - 1; i++) {
+          const [u0, v0] = tail[i];
+          const [u1, v1] = tail[i + 1];
+          for (let t = 0; t <= 1; t += 0.15) {
+            s3.push({ u: u0 + (u1 - u0) * t, v: v0 + (v1 - v0) * t, w: 3.7 });
+          }
+        }
+
+        strokes = [s1, s2, s3];
+        redrawStrokes();
+      }
+
+      /* ======================================================================
+       * 5. STAGE 3: Three.js 日落纸艺微缩世界
+       * ====================================================================== */
+      const threeContainer = document.getElementById('three-container');
+      const minimapHud = document.getElementById('minimap-hud');
+      const minimapCanvas = document.getElementById('minimap-canvas');
+
+      let scene, camera, renderer;
+      let paperPlane, curtainMeshes = [], dustPoints, ribbonMesh = null;
+      let flightCurve = null;
+      let flightState = 'idle'; // idle | intro | flying | hold | outro
+      let stateTime = 0;
+      let flightDuration = 19.5; // 秒
+      let currentProgress = 0;
+      let smoothedCamPos = new THREE.Vector3();
+      let smoothedLookAt = new THREE.Vector3();
+      let smoothedRoll = 0;
+      let overviewCamPos = new THREE.Vector3(0, 43.45, 0);
+      let clock = new THREE.Clock();
+
+      // 程序化生成卡纸哑光肌理贴图
+      function createPaperTexture(baseHex, speckleHex, size = 256) {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, size, size);
+        for (let i = 0; i < 1600; i++) {
+          ctx.fillStyle = speckleHex;
+          ctx.globalAlpha = Math.random() * 0.14;
+          ctx.fillRect(Math.random() * size, Math.random() * size, 2, 1.2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      // 纸飞机右翼手写字贴图 "01 / 迎风位"
+      function createWingTextTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#F6EBDC';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // 纸张纤维
+        for (let i = 0; i < 900; i++) {
+          ctx.fillStyle = 'rgba(130, 95, 60, 0.08)';
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 1);
+        }
+
+        // 右翼斜向手写体标注
+        ctx.save();
+        ctx.translate(290, 290);
+        ctx.rotate(-0.18);
+        ctx.fillStyle = '#3B281B';
+        ctx.font = 'bold 34px "Songti SC", "STSong", serif';
+        ctx.fillText('01 / 迎风位', -90, 12);
+        ctx.strokeStyle = 'rgba(194, 73, 54, 0.7)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-90, 24);
+        ctx.lineTo(100, 24);
+        ctx.stroke();
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      function initThreeScene() {
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x3a2c38, 0.0055);
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 260);
+        camera.position.copy(overviewCamPos);
+        camera.up.set(0, 0, -1);
+        camera.lookAt(0, 0, 0);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        threeContainer.appendChild(renderer.domElement);
+
+        // 1. 日落渐变天空穹顶
+        const skyGeo = new THREE.SphereGeometry(140, 32, 24);
+        const skyMat = new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          uniforms: {
+            topColor:    { value: new THREE.Color(0x282d46) },
+            midColor:    { value: new THREE.Color(0xffd194) },
+            bottomColor: { value: new THREE.Color(0xff964f) }
+          },
+          vertexShader: `
+            varying vec3 vWorldPosition;
+            void main() {
+              vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+              vWorldPosition = worldPosition.xyz;
+              gl_Position = projectionMatrix * viewMatrix * worldPosition;
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 topColor;
+            uniform vec3 midColor;
+            uniform vec3 bottomColor;
+            varying vec3 vWorldPosition;
+            void main() {
+              float h = normalize(vWorldPosition + vec3(0.0, 12.0, 0.0)).y;
+              vec3 col = mix(bottomColor, midColor, smoothstep(0.0, 0.28, h));
+              col = mix(col, topColor, smoothstep(0.25, 0.85, h));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+        scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        // 窗外巨大橘金落日
+        const sunOrb = new THREE.Mesh(
+          new THREE.SphereGeometry(13, 32, 32),
+          new THREE.MeshBasicMaterial({ color: 0xffd79a })
+        );
+        sunOrb.position.set(78, 16, 4);
+        scene.add(sunOrb);
+
+        // 2. 光照系统（黄金日落主光 + 靛蓝环境补光）
+        const hemiLight = new THREE.HemisphereLight(0xffd8a8, 0x2d3250, 0.82);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffa45b, 1.65);
+        dirLight.position.set(42, 26, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 110;
+        dirLight.shadow.camera.left = -38;
+        dirLight.shadow.camera.right = 38;
+        dirLight.shadow.camera.top = 26;
+        dirLight.shadow.camera.bottom = -26;
+        dirLight.shadow.bias = -0.0008;
+        scene.add(dirLight);
+
+        // 3. 暖木色阳台书桌底板
+        const kraftTex = createPaperTexture('#DFC6A1', '#8A6238', 512);
+        kraftTex.repeat.set(4, 3);
+        const floor = new THREE.Mesh(
+          new THREE.BoxGeometry(WORLD_W + 6, 1.2, WORLD_D + 6),
+          new THREE.MeshStandardMaterial({ map: kraftTex, roughness: 0.9, metalness: 0.02 })
+        );
+        floor.position.set(0, -0.6, 0);
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // 4. 构建纸艺微缩地标
+        buildLaunchPad();
+        buildClockTower();
+        buildBookshelf();
+        buildChandelier();
+        buildCurtainsAndWindow();
+        buildMiniPaperProps();
+        buildGoldenDust();
+        buildPaperAirplane();
+      }
+
+      function buildLaunchPad() {
+        const pos = uvToWorld(LANDMARKS.launch.u, LANDMARKS.launch.v);
+        const padMat = new THREE.MeshStandardMaterial({ color: 0xe8d5b8, roughness: 0.88 });
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.5, 4.2), padMat);
+        pad.position.set(pos.x, 0.25, pos.z);
+        pad.receiveShadow = true;
+        pad.castShadow = true;
+        scene.add(pad);
+      }
+
+      function buildClockTower() {
+        const pos = uvToWorld(LANDMARKS.tower.u, LANDMARKS.tower.v);
+        const group = new THREE.Group();
+        group.position.set(pos.x, 0, pos.z);
+
+        const creamMat = new THREE.MeshStandardMaterial({
+          map: createPaperTexture('#F4E5CE', '#B3946E'),
+          roughness: 0.88
+        });
+        const terraMat = new THREE.MeshStandardMaterial({
+          map: createPaperTexture('#C76348', '#7A3524'),
+          roughness: 0.85
+        });
+        const glowMat = new THREE.MeshBasicMaterial({ color: 0xffe09c });
+
+        // 基座
+        const base = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.5, 5.6), creamMat);
+        base.position.y = 2.25;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        group.add(base);
+
+        // 塔身中段
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7.5, 4.4), creamMat);
+        mid.position.y = 8.25;
+        mid.castShadow = true;
+        mid.receiveShadow = true;
+        group.add(mid);
+
+        // 纸艺小阳台挑檐
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.45, 5.3), terraMat);
+        ledge.position.y = 12.1;
+        ledge.castShadow = true;
+        group.add(ledge);
+
+        // 钟楼顶层
+        const topBox = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.6, 3.8), creamMat);
+        topBox.position.y = 14.1;
+        topBox.castShadow = true;
+        group.add(topBox);
+
+        // 暖光小窗
+        for (let side = 0; side < 4; side++) {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.8), glowMat);
+          const ang = (side * Math.PI) / 2;
+          win.position.set(Math.sin(ang) * 2.22, 8.6, Math.cos(ang) * 2.22);
+          win.rotation.y = ang;
+          group.add(win);
+
+          // 钟面
+          const dial = new THREE.Mesh(new THREE.CircleGeometry(0.95, 20), glowMat);
+          dial.position.set(Math.sin(ang) * 1.92, 14.2, Math.cos(ang) * 1.92);
+          dial.rotation.y = ang;
+          group.add(dial);
+        }
+
+        // 尖顶
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(2.9, 5.2, 4), terraMat);
+        spire.position.y = 18.5;
+        spire.rotation.y = Math.PI / 4;
+        spire.castShadow = true;
+        group.add(spire);
+
+        scene.add(group);
+      }
+
+      function buildBookshelf() {
+        const pos = uvToWorld(LANDMARKS.bookshelf.u, LANDMARKS.bookshelf.v);
+        const group = new THREE.Group();
+        group.position.set(pos.x, 0, pos.z);
+
+        const woodMat = new THREE.MeshStandardMaterial({
+          map: createPaperTexture('#8D5D3B', '#54351E'),
+          roughness: 0.86
+        });
+
+        // 书架框架
+        const back = new THREE.Mesh(new THREE.BoxGeometry(11.5, 13, 0.6), woodMat);
+        back.position.set(0, 6.5, -2.2);
+        back.castShadow = true;
+        group.add(back);
+
+        const bookColors = [0xc2543d, 0x3f6278, 0xd89b3c, 0x5c7c5a, 0x7b4e63, 0xe2c799];
+        for (let row = 0; row < 3; row++) {
+          const shelfY = row * 4 + 0.4;
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.4, 4.4), woodMat);
+          shelf.position.set(0, shelfY, 0);
+          shelf.castShadow = true;
+          shelf.receiveShadow = true;
+          group.add(shelf);
+
+          // 塞满哑光硬壳书本
+          let bx = -5.0;
+          while (bx < 4.7) {
+            const bw = 0.55 + Math.random() * 0.45;
+            const bh = 2.4 + Math.random() * 1.1;
+            const col = bookColors[Math.floor(Math.random() * bookColors.length)];
+            const book = new THREE.Mesh(
+              new THREE.BoxGeometry(bw, bh, 3.2),
+              new THREE.MeshStandardMaterial({ color: col, roughness: 0.88 })
+            );
+            book.position.set(bx + bw * 0.5, shelfY + 0.2 + bh * 0.5, 0.2);
+            book.castShadow = true;
+            group.add(book);
+            bx += bw + 0.08;
+          }
+        }
+        scene.add(group);
+      }
+
+      function buildChandelier() {
+        const pos = uvToWorld(LANDMARKS.chandelier.u, LANDMARKS.chandelier.v);
+        const group = new THREE.Group();
+        group.position.set(pos.x, 15.5, pos.z);
+
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a24c, roughness: 0.45, metalness: 0.6 });
+        const crystalMat = new THREE.MeshStandardMaterial({
+          color: 0xfff0d4,
+          emissive: 0xffb366,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.78,
+          roughness: 0.15
+        });
+
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 8), brassMat);
+        rod.position.y = 4;
+        group.add(rod);
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.14, 10, 32), brassMat);
+        ring.rotation.x = Math.PI / 2;
+        group.add(ring);
+
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2;
+          const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), crystalMat);
+          prism.position.set(Math.cos(ang) * 3.6, -0.9 - (i % 2) * 0.45, Math.sin(ang) * 3.6);
+          prism.scale.set(0.7, 1.8, 0.7);
+          group.add(prism);
+        }
+
+        const bulbLight = new THREE.PointLight(0xffcb80, 0.9, 18);
+        bulbLight.position.y = -0.5;
+        group.add(bulbLight);
+
+        scene.add(group);
+      }
+
+      function buildCurtainsAndWindow() {
+        const wsPos = uvToWorld(LANDMARKS.windowsill.u, LANDMARKS.windowsill.v);
+        const ctPos = uvToWorld(LANDMARKS.curtain.u, LANDMARKS.curtain.v);
+
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0xf0e1cc, roughness: 0.85 });
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.2, 26), frameMat);
+        sill.position.set(wsPos.x, 0.6, wsPos.z);
+        sill.receiveShadow = true;
+        scene.add(sill);
+
+        // 两片迎着落日飘动的半透明白纱帘
+        const curtainMat = new THREE.MeshStandardMaterial({
+          color: 0xfff4e6,
+          emissive: 0xff9b54,
+          emissiveIntensity: 0.28,
+          transparent: true,
+          opacity: 0.62,
+          side: THREE.DoubleSide,
+          roughness: 0.9
+        });
+
+        [-7.5, 7.5].forEach((zOff, idx) => {
+          const geo = new THREE.PlaneGeometry(11, 24, 18, 22);
+          geo.userData.basePos = Float32Array.from(geo.attributes.position.array);
+          const mesh = new THREE.Mesh(geo, curtainMat);
+          mesh.position.set(ctPos.x, 12.2, ctPos.z + zOff);
+          mesh.rotation.y = Math.PI / 2;
+          mesh.userData.phase = idx * 1.8;
+          scene.add(mesh);
+          curtainMeshes.push(mesh);
+        });
+      }
+
+      function buildMiniPaperProps() {
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x6b8763, roughness: 0.9 });
+        const houseMat = new THREE.MeshStandardMaterial({ color: 0xefe0c8, roughness: 0.9 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0xc9684b, roughness: 0.88 });
+
+        const spots = [
+          [-12, 11], [-4, 12], [11, 11], [14, -9], [-20, 4], [10, -12]
+        ];
+        spots.forEach(([x, z], i) => {
+          if (i % 2 === 0) {
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 6), treeMat);
+            cone.position.set(x, 1.6, z);
+            cone.castShadow = true;
+            scene.add(cone);
+          } else {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 2.2), houseMat);
+            box.position.set(x, 0.9, z);
+            box.castShadow = true;
+            scene.add(box);
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.3, 4), roofMat);
+            roof.position.set(x, 2.45, z);
+            roof.rotation.y = Math.PI / 4;
+            roof.castShadow = true;
+            scene.add(roof);
+          }
+        });
+      }
+
+      function buildGoldenDust() {
+        const count = 240;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * WORLD_W;
+          positions[i * 3 + 1] = 1 + Math.random() * 20;
+          positions[i * 3 + 2] = (Math.random() - 0.5) * WORLD_D;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0xffe2a8,
+          size: 0.24,
+          transparent: true,
+          opacity: 0.65
+        });
+        dustPoints = new THREE.Points(geo, mat);
+        scene.add(dustPoints);
+      }
+
+      // 折纸飞机模型（带 "01 / 迎风位" 右翼贴图）
+      function buildPaperAirplane() {
+        const group = new THREE.Group();
+        const wingTex = createWingTextTexture();
+
+        const leftMat = new THREE.MeshStandardMaterial({
+          color: 0xf6ebdc,
+          roughness: 0.85,
+          side: THREE.DoubleSide
+        });
+        const rightMat = new THREE.MeshStandardMaterial({
+          map: wingTex,
+          roughness: 0.85,
+          side: THREE.DoubleSide
+        });
+        const keelMat = new THREE.MeshStandardMaterial({
+          color: 0xe3d1b8,
+          roughness: 0.9,
+          side: THREE.DoubleSide
+        });
+
+        // 机头朝向 +Z
+        // 左翼
+        const leftGeo = new THREE.BufferGeometry();
+        leftGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+          0, 0, 1.4,
+          -1.05, 0.14, -1.1,
+          -0.08, 0.04, -1.0
+        ]), 3));
+        leftGeo.computeVertexNormals();
+        const leftWing = new THREE.Mesh(leftGeo, leftMat);
+        leftWing.castShadow = true;
+        group.add(leftWing);
+
+        // 右翼（带 UV 映射显示文字）
+        const rightGeo = new THREE.BufferGeometry();
+        rightGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+          0, 0, 1.4,
+          0.08, 0.04, -1.0,
+          1.05, 0.14, -1.1
+        ]), 3));
+        rightGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+          0.5, 0.95,
+          0.25, 0.15,
+          0.95, 0.15
+        ]), 2));
+        rightGeo.computeVertexNormals();
+        const rightWing = new THREE.Mesh(rightGeo, rightMat);
+        rightWing.castShadow = true;
+        group.add(rightWing);
+
+        // 中央折痕龙骨
+        const keelGeo = new THREE.BufferGeometry();
+        keelGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+          0, 0, 1.4,
+          -0.08, 0.04, -1.0,
+          0, -0.34, -0.95,
+
+          0, 0, 1.4,
+          0, -0.34, -0.95,
+          0.08, 0.04, -1.0
+        ]), 3));
+        keelGeo.computeVertexNormals();
+        const keel = new THREE.Mesh(keelGeo, keelMat);
+        group.add(keel);
+
+        paperPlane = group;
+        scene.add(paperPlane);
+      }
+
+      /* ======================================================================
+       * 6. 2D 笔迹 -> 3D 螺旋爬升样条曲线与金色气流丝带
+       * ====================================================================== */
+      function buildFlightPathFromStrokes() {
+        const rawPoints = [];
+        strokes.forEach((s) => {
+          s.forEach((p) => rawPoints.push(p));
+        });
+        if (rawPoints.length < 3) return null;
+
+        // 均匀重采样
+        const sampled = [];
+        const step = Math.max(1, Math.floor(rawPoints.length / 95));
+        for (let i = 0; i < rawPoints.length; i += step) {
+          sampled.push(rawPoints[i]);
+        }
+        sampled.push(rawPoints[rawPoints.length - 1]);
+
+        const towerW = uvToWorld(LANDMARKS.tower.u, LANDMARKS.tower.v);
+        const towerClearRadius = 4.6;
+        let accumAngle = 0;
+        let prevAng = null;
+
+        const pts3D = sampled.map((pt, idx) => {
+          const t = idx / (sampled.length - 1);
+          let { x, z } = uvToWorld(pt.u, pt.v);
+
+          // 检测绕复古钟楼旋转角度，并施加防穿模径向缓冲
+          const dx = x - towerW.x;
+          const dz = z - towerW.z;
+          const distToTower = Math.hypot(dx, dz);
+
+          if (distToTower < towerClearRadius) {
+            const safeDist = towerClearRadius;
+            const ang = Math.atan2(dz, dx);
+            x = towerW.x + Math.cos(ang) * safeDist;
+            z = towerW.z + Math.sin(ang) * safeDist;
+          }
+
+          if (distToTower < 13.5) {
+            const ang = Math.atan2(dz, dx);
+            if (prevAng !== null) {
+              let delta = ang - prevAng;
+              if (delta > Math.PI) delta -= Math.PI * 2;
+              if (delta < -Math.PI) delta += Math.PI * 2;
+              accumAngle += Math.abs(delta);
+            }
+            prevAng = ang;
+          } else {
+            prevAng = null;
+          }
+
+          // 智能高度 Y：起飞爬升 -> ~30% 俯冲 -> 绕塔螺旋抬升 -> 滑降窗台
+          let y = 2.0 + Math.sin(Math.min(1, t / 0.28) * Math.PI * 0.5) * 6.5;
+          if (t > 0.28 && t < 0.45) {
+            const diveT = (t - 0.28) / 0.17;
+            y -= Math.sin(diveT * Math.PI) * 3.6;
+          }
+          // 螺旋圈抬升高度
+          const spiralBoost = Math.min(11.5, (accumAngle / (Math.PI * 2)) * 5.2);
+          y += spiralBoost;
+
+          // 结尾平稳落向落日窗台
+          if (t > 0.86) {
+            const endT = (t - 0.86) / 0.14;
+            y = y * (1 - endT) + 3.2 * endT;
+          }
+
+          return new THREE.Vector3(x, Math.max(1.8, y), z);
+        });
+
+        const curve = new THREE.CatmullRomCurve3(pts3D, false, 'catmullrom', 0.45);
+
+        // 重建金色微光气流丝带
+        if (ribbonMesh) {
+          scene.remove(ribbonMesh);
+          ribbonMesh.geometry.dispose();
+        }
+        const tubeGeo = new THREE.TubeGeometry(curve, 180, 0.16, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
+          color: 0xffd27d,
+          transparent: true,
+          opacity: 0.42
+        });
+        ribbonMesh = new THREE.Mesh(tubeGeo, tubeMat);
+        scene.add(ribbonMesh);
+
+        return curve;
+      }
+
+      // 左上角 2D 迷你手账进度地图
+      function renderMinimap(progress) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = 196;
+        const h = 112;
+        if (minimapCanvas.width !== w * dpr) {
+          minimapCanvas.width = w * dpr;
+          minimapCanvas.height = h * dpr;
+        }
+        const ctx = minimapCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        // 钟楼小标志
+        ctx.strokeStyle = 'rgba(74, 53, 37, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(LANDMARKS.tower.u * w - 5, LANDMARKS.tower.v * h - 5, 10, 10);
+
+        // 航线
+        ctx.strokeStyle = 'rgba(194, 73, 54, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        const flat = [];
+        strokes.forEach((s) => {
+          if (s.length < 2) return;
+          ctx.beginPath();
+          s.forEach((p, i) => {
+            flat.push(p);
+            if (i === 0) ctx.moveTo(p.u * w, p.v * h);
+            else ctx.lineTo(p.u * w, p.v * h);
+          });
+          ctx.stroke();
+        });
+
+        // 实时红点
+        if (flat.length > 0) {
+          const idx = Math.min(flat.length - 1, Math.floor(progress * (flat.length - 1)));
+          const pt = flat[idx];
+          ctx.fillStyle = '#FF3B2F';
+          ctx.beginPath();
+          ctx.arc(pt.u * w, pt.v * h, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FFF';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      /* ======================================================================
+       * 7. 舞台切换与 3D 渲染主循环
+       * ====================================================================== */
+      function switchStage(target) {
+        currentStage = target;
+        stageTerminal.classList.toggle('active', target === 'terminal');
+        stageSketch.classList.toggle('active', target === 'sketch');
+        stage3D.classList.toggle('active', target === '3d');
+
+        if (target === 'sketch') {
+          minimapHud.classList.remove('visible');
+        }
+      }
+
+      launchBtn.addEventListener('click', () => {
+        if (strokes.length === 0) return;
+        flightCurve = buildFlightPathFromStrokes();
+        if (!flightCurve) return;
+
+        sound.playPaperFoldSnap();
+        sound.startFlightWind();
+
+        // 从精确俯视全景开始叠化
+        camera.position.copy(overviewCamPos);
+        camera.up.set(0, 0, -1);
+        camera.lookAt(0, 0, 0);
+        camera.fov = 45;
+        camera.updateProjectionMatrix();
+
+        const startPos = flightCurve.getPointAt(0);
+        const startTan = flightCurve.getTangentAt(0);
+        paperPlane.position.copy(startPos);
+        paperPlane.lookAt(startPos.clone().add(startTan));
+
+        flightState = 'intro';
+        stateTime = 0;
+        currentProgress = 0;
+        smoothedRoll = 0;
+
+        switchStage('3d');
+      });
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+
+        // 纱帘持续柔和飘动
+        curtainMeshes.forEach((mesh) => {
+          const posAttr = mesh.geometry.attributes.position;
+          const base = mesh.geometry.userData.basePos;
+          const phase = mesh.userData.phase;
+          for (let i = 0; i < posAttr.count; i++) {
+            const bx = base[i * 3];
+            const by = base[i * 3 + 1];
+            const factor = (12 - by) / 24; // 底部飘动更明显
+            const wave = Math.sin(elapsed * 1.9 + by * 0.35 + phase) * 0.85 * Math.max(0.1, factor);
+            posAttr.setZ(i, wave + Math.cos(elapsed * 1.2 + bx * 0.4) * 0.35 * factor);
+          }
+          posAttr.needsUpdate = true;
+        });
+
+        // 金色浮尘微动
+        if (dustPoints) {
+          dustPoints.rotation.y = elapsed * 0.015;
+          dustPoints.position.y = Math.sin(elapsed * 0.5) * 0.35;
+        }
+
+        // 飞行状态机
+        if (flightState !== 'idle' && flightCurve) {
+          stateTime += dt;
+
+          if (flightState === 'intro') {
+            // 2.4s 从 2D 同坐标俯视全景平滑俯冲到机尾迎风位
+            const t = Math.min(1, stateTime / 2.4);
+            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+            const p0 = flightCurve.getPointAt(0);
+            const tan0 = flightCurve.getTangentAt(0).normalize();
+            const chasePos = p0.clone().addScaledVector(tan0, -5.2).add(new THREE.Vector3(0, 1.85, 0));
+            const chaseLook = p0.clone().addScaledVector(tan0, 6.0);
+
+            camera.position.lerpVectors(overviewCamPos, chasePos, ease);
+            const upVec = new THREE.Vector3(0, 0, -1).lerp(new THREE.Vector3(0, 1, 0), ease).normalize();
+            camera.up.copy(upVec);
+            camera.lookAt(new THREE.Vector3(0, 0, 0).lerp(chaseLook, ease));
+            camera.fov = 45 + ease * 7;
+            camera.updateProjectionMatrix();
+
+            if (t >= 1) {
+              smoothedCamPos.copy(chasePos);
+              smoothedLookAt.copy(chaseLook);
+              minimapHud.classList.add('visible');
+              flightState = 'flying';
+              stateTime = 0;
+            }
+          } else if (flightState === 'flying') {
+            // 0~6s 蓄力滑翔（慢），6~19.5s 踩点俯冲加速（快）
+            const speedFactor = stateTime < 5.5 ? 0.58 : 1.24;
+            currentProgress += (dt / flightDuration) * speedFactor;
+
+            if (currentProgress >= 1) {
+              currentProgress = 1;
+              flightState = 'hold';
+              stateTime = 0;
+            }
+
+            const pos = flightCurve.getPointAt(currentProgress);
+            const tan = flightCurve.getTangentAt(currentProgress).normalize();
+            const nextT = Math.min(1, currentProgress + 0.015);
+            const nextTan = flightCurve.getTangentAt(nextT).normalize();
+
+            // 计算转弯压弯角度
+            const crossY = tan.clone().cross(nextTan).y;
+            const targetBank = THREE.MathUtils.clamp(-crossY * 18, -0.95, 0.95);
+            smoothedRoll += (targetBank - smoothedRoll) * Math.min(1, dt * 5.5);
+
+            paperPlane.position.copy(pos);
+            paperPlane.lookAt(pos.clone().add(tan));
+            paperPlane.rotateZ(smoothedRoll);
+
+            // 弹簧阻尼机尾跟随镜头 + 俯冲广角 FOV 拉伸
+            const desiredCam = pos.clone().addScaledVector(tan, -4.8).add(new THREE.Vector3(0, 1.75, 0));
+            const desiredLook = pos.clone().addScaledVector(tan, 7.5);
+            smoothedCamPos.lerp(desiredCam, Math.min(1, dt * 6.5));
+            smoothedLookAt.lerp(desiredLook, Math.min(1, dt * 7.5));
+
+            camera.position.copy(smoothedCamPos);
+            // 相机滚转限制在机翼滚转的 35%，既刺激又不晕
+            const camRoll = smoothedRoll * 0.35;
+            camera.up.set(Math.sin(camRoll), Math.cos(camRoll), 0).normalize();
+            camera.lookAt(smoothedLookAt);
+
+            const diveIntensity = stateTime < 5.5 ? 0.15 : Math.min(1, 0.45 + Math.abs(tan.y) * 1.1);
+            const targetFov = 52 + diveIntensity * 18;
+            camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.5);
+            camera.updateProjectionMatrix();
+
+            sound.updateFlightWind(diveIntensity);
+            renderMinimap(currentProgress);
+          } else if (flightState === 'hold') {
+            // 降落窗台定格 1 秒
+            if (stateTime >= 1.0) {
+              minimapHud.classList.remove('visible');
+              flightState = 'outro';
+              stateTime = 0;
+            }
+          } else if (flightState === 'outro') {
+            // 2.2s 平滑拉回俯视全景并反向叠化回 2D 牛皮纸手账
+            const t = Math.min(1, stateTime / 2.2);
+            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+            camera.position.lerpVectors(smoothedCamPos, overviewCamPos, ease);
+            const upVec = new THREE.Vector3(0, 1, 0).lerp(new THREE.Vector3(0, 0, -1), ease).normalize();
+            camera.up.copy(upVec);
+            camera.lookAt(smoothedLookAt.clone().lerp(new THREE.Vector3(0, 0, 0), ease));
+            camera.fov = 56 + (45 - 56) * ease;
+            camera.updateProjectionMatrix();
+
+            if (t >= 0.72 && currentStage === '3d') {
+              // 切回 2D 瞬间硬切静音，方便紧接着点击两次“撤销”
+              sound.stopFlightWind(true);
+              switchStage('sketch');
+            }
+            if (t >= 1) {
+              flightState = 'idle';
+            }
+          }
+        }
+
+        if (renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+      }
+
+      /* ======================================================================
+       * 8. 录屏辅助条与全局快捷键
+       * ====================================================================== */
+      const helperPill = document.getElementById('helper-pill');
+      const helpToSketch = document.getElementById('help-to-sketch');
+      const helpDemoPath = document.getElementById('help-demo-path');
+      const helpToggleAudio = document.getElementById('help-toggle-audio');
+      const helpReset = document.getElementById('help-reset');
+
+      helpToSketch.addEventListener('click', () => {
+        sound.stopFlightWind(true);
+        flightState = 'idle';
+        switchStage('sketch');
+      });
+
+      helpDemoPath.addEventListener('click', () => {
+        if (currentStage !== 'sketch') switchStage('sketch');
+        generateDemoDoubleSpiral();
+        sound.playClick(820);
+      });
+
+      helpToggleAudio.addEventListener('click', () => {
+        sound.enabled = !sound.enabled;
+        helpToggleAudio.textContent = sound.enabled ? '音效: 开' : '音效: 关';
+        if (!sound.enabled) {
+          sound.stopPenScratch();
+          sound.stopFlightWind(true);
+        }
+      });
+
+      helpReset.addEventListener('click', () => {
+        sound.stopPenScratch();
+        sound.stopFlightWind(true);
+        flightState = 'idle';
+        strokes = [];
+        redrawStrokes();
+        chatContainer.innerHTML = '';
+        currentTurnIdx = 0;
+        isTyping = false;
+        skipWaitBadge.classList.remove('visible');
+        termNextHint.textContent = '按空格键 / 右方向键 逐步演绎对话…';
+        switchStage('terminal');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') {
+          helperPill.classList.toggle('hidden');
+        } else if (e.key === 'd' || e.key === 'D') {
+          if (currentStage === 'sketch') {
+            generateDemoDoubleSpiral();
+            sound.playClick(820);
+          }
+        } else if ((e.code === 'Space' || e.code === 'ArrowRight') && currentStage === 'terminal') {
+          e.preventDefault();
+          playNextTurn();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        resizeSketchCanvases();
+        if (camera && renderer) {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+      });
+
+      window.onload = function () {
+        resizeSketchCanvases();
+        initThreeScene();
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
